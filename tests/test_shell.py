@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SHELLS = {name: shutil.which(name, path='/usr/bin:/bin') for name in ('bash', 'zsh')}
 CORE_ALIASES = ('ll', 'la', 'l', 'l.', 'lt', 'du', 'df', 'cat', 'nano', 'vim', 'vi',
-                'cpv', 'ports', 'update', 'upgrade', 'record', 'findgrep', 'grep',
+                'rsync-progress', 'ports', 'update', 'upgrade', 'record', 'findgrep', 'grep',
                 'process', 'process_user', 'path', 'restart_shell', 'tmux_new')
 CORE_FUNCTIONS = ('extract', 'zipf', 'get_size', 'mkd', 'fff', 'ffs', 'ffe', 'fcount',
                   'count_files', 'git_root', 'git_search', 'create_and_push_repo',
@@ -209,7 +209,7 @@ class SharedShellTests(unittest.TestCase):
         (minimal / 'grep').symlink_to(shutil.which('grep', path='/usr/bin:/bin'))
         for shell in SHELLS:
             with self.subTest(shell=shell):
-                result = self.run_shell(shell, "alias du; alias df; for name in cat nano vim vi cpv update upgrade record diff; do if alias \"$name\" >/dev/null 2>&1; then exit 1; fi; done", env={'PATH': str(minimal)})
+                result = self.run_shell(shell, "alias du; alias df; for name in cat nano vim vi rsync-progress update upgrade record diff; do if alias \"$name\" >/dev/null 2>&1; then exit 1; fi; done", env={'PATH': str(minimal)})
                 self.assert_success(result)
                 self.assertIn('du -h', result.stdout)
                 self.assertIn('df -h', result.stdout)
@@ -424,7 +424,7 @@ class SharedShellTests(unittest.TestCase):
         for system in ('Linux', 'Darwin'):
             self.platform(system)
             for shell in SHELLS:
-                result = self.run_shell(shell, 'alias cat >/dev/null; alias nano >/dev/null; alias update >/dev/null\nPATH="$HOME/minimal"\n. "$DOTFILES_ROOT/shell/interactive.sh"\nfor name in cat nano vim vi cpv update upgrade record; do if alias "$name" >/dev/null 2>&1; then echo "stale: $name"; exit 1; fi; done')
+                result = self.run_shell(shell, 'alias cat >/dev/null; alias nano >/dev/null; alias update >/dev/null\nPATH="$HOME/minimal"\n. "$DOTFILES_ROOT/shell/interactive.sh"\nfor name in cat nano vim vi rsync-progress update upgrade record; do if alias "$name" >/dev/null 2>&1; then echo "stale: $name"; exit 1; fi; done')
                 self.assert_success(result)
 
     def test_invalid_archive_input_returns_failure(self):

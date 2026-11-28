@@ -46,7 +46,7 @@ fi
 if command -v dust >/dev/null 2>&1; then alias du='dust'; fi
 if command -v duf >/dev/null 2>&1; then alias df='duf'; fi
 _dotfiles_tool_alias diff colordiff colordiff
-_dotfiles_tool_alias cpv rsync 'rsync -ah --info=progress2'
+_dotfiles_tool_alias rsync-progress rsync 'rsync -ah --info=progress2'
 
 # Editors and configuration shortcuts.
 _dotfiles_tool_alias nano micro micro
