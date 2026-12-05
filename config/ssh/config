@@ -12,8 +12,10 @@ Host dimna
 
 Host kalila
     User ubuntu
-    HostName 150.136.84.214
-    Port 22
+    HostName 100.64.0.1
+    Port 239
+    StrictHostKeyChecking yes
+    UpdateHostKeys no
 
 Host labid
     User ubuntu
@@ -54,6 +56,11 @@ Host jarir
     User melashri
     HostName 100.64.0.18
     Port 239
+
+Host dimna kalila labid jarir dimna-pq kalila-pq labid-pq jarir-pq
+    ForwardAgent no
+    ForwardX11 no
+    ForwardX11Trusted no
 
 Host dimna kalila labid muhajir jalila qais zuhair farabi rushd jarir
     ForwardX11 yes

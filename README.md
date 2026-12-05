@@ -56,8 +56,10 @@ Use `doctor --online` to check GitHub authentication.
 
 Device overrides: `~/.config/dotfiles/local.{bash,zsh,env.zsh,gitconfig}`;
 [examples](templates/local/). Keep secrets and account state outside Git.
-SSH overrides belong in `~/.ssh/config.local` (mode 600), before `Host *`;
-inspect effective settings with `ssh -G <alias>`.
+The installer links `~/.ssh/config` to `config/ssh/config` on Linux and
+`config/mac/ssh/config` on macOS. Both load `~/.ssh/config.local` first.
+Keep device-specific SSH routes, recovery endpoints, and host key aliases in
+that local file (mode 600). Check the effective settings with `ssh -G <alias>`.
 
 Use `list_commands` for shell helpers and `dotfiles fonts --list` for fonts.
 Run `dotfiles render` after editing Waveterm source settings or
