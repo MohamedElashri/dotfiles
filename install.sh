@@ -37,6 +37,7 @@ STATUS=0
 LIST=0
 CHECK_EXISTING=0
 AGENTS_ONLY=0
+INSTRUCTIONS_ONLY=0
 WITH_AGENTS=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -46,8 +47,9 @@ while [ "$#" -gt 0 ]; do
     --list|--manifest) LIST=1 ;;
     --check-existing) CHECK_EXISTING=1 ;;
     --agents-only) AGENTS_ONLY=1 ;;
+    --instructions-only) INSTRUCTIONS_ONLY=1 ;;
     --with-agents) WITH_AGENTS=1 ;;
-    --help|-h) echo 'Usage: ./install.sh [--platform linux|mac] [--with-agents|--agents-only] [--dry-run|--status|--list|--manifest|--check-existing]'; exit 0 ;;
+    --help|-h) echo 'Usage: ./install.sh [--platform linux|mac] [--with-agents|--agents-only|--instructions-only] [--dry-run|--status|--list|--manifest|--check-existing]'; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -56,6 +58,17 @@ case "$OS" in Linux|Darwin) ;; *) echo "Unsupported OS: $OS" >&2; exit 2 ;; esac
 BACKUP="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)-$$"
 sources=(); targets=()
 add() { sources+=("$ROOT/$1"); targets+=("$HOME/$2"); }
+has_extension() {
+  local manifest
+  for manifest in "$HOME"/.vscode/extensions/"$1"-*/package.json \
+                  "$HOME"/.vscode-insiders/extensions/"$1"-*/package.json; do
+    [ ! -f "$manifest" ] || return 0
+  done
+  return 1
+}
+has_app() {
+  [ "$OS" = Darwin ] && { [ -d "/Applications/$1.app" ] || [ -d "$HOME/Applications/$1.app" ]; }
+}
 add setup/profiles/personal .config/dotfiles/profile
 add bash/.bashrc .bashrc
 # Preserve existing login files; relocate only links owned by this installer.
@@ -74,15 +87,52 @@ add config/git/.gitconfig .gitconfig
 add config/git/.stCommitMsg .stCommitMsg
 add config/git/ignore .config/dotfiles/git-ignore
 # Classic dotfiles never require agent sources or access harness directories.
-if [ "$WITH_AGENTS" = 1 ] || [ "$AGENTS_ONLY" = 1 ]; then
-  add agent-workflow/AGENTS.md .codex/AGENTS.md
-  add agent-workflow/AGENTS.md .claude/CLAUDE.md
-  add agent-workflow/AGENTS.md .config/opencode/AGENTS.md
-  add agent-workflow/AGENTS.md .pi/agent/AGENTS.md
-  for skill in research-audit engineering-audit cuda-performance; do
-    add "agent-workflow/skills/$skill" ".agents/skills/$skill"
-    add "agent-workflow/skills/$skill" ".claude/skills/$skill"
-  done
+if [ "$WITH_AGENTS" = 1 ] || [ "$AGENTS_ONLY" = 1 ] || [ "$INSTRUCTIONS_ONLY" = 1 ]; then
+  policy=agent-workflow/AGENTS.md
+  claude_installed=0
+  if type -P codex >/dev/null || has_app Codex ||
+     has_extension openai.chatgpt || has_extension openai.codex-audio; then
+    add "$policy" .codex/AGENTS.md
+  fi
+  if type -P claude >/dev/null || type -P claude-desktop >/dev/null ||
+     has_app Claude || has_extension anthropic.claude-code; then
+    claude_installed=1
+    add "$policy" .claude/CLAUDE.md
+  fi
+  if type -P opencode >/dev/null || type -P opencode-cli >/dev/null || has_app OpenCode; then
+    add "$policy" .config/opencode/AGENTS.md
+  fi
+  if type -P pi >/dev/null; then
+    add "$policy" .pi/agent/AGENTS.md
+  fi
+  if type -P copilot >/dev/null || has_extension github.copilot-chat; then
+    add "$policy" .copilot/copilot-instructions.md
+  fi
+  if type -P gemini >/dev/null || type -P antigravity >/dev/null || has_app Antigravity ||
+     has_extension google.geminicodeassist; then
+    add "$policy" .gemini/GEMINI.md
+  fi
+  if type -P kilo >/dev/null || has_extension kilocode.kilo-code; then
+    add "$policy" .config/kilo/AGENTS.md
+  fi
+  if type -P cn >/dev/null || has_extension continue.continue; then
+    add "$policy" .continue/rules/AGENTS.md
+  fi
+  if type -P zed >/dev/null || type -P zeditor >/dev/null || has_app Zed; then
+    add "$policy" .config/zed/AGENTS.md
+  fi
+  if type -P cline >/dev/null || has_extension saoudrizwan.claude-dev ||
+     type -P warp-terminal >/dev/null || has_app Warp; then
+    add "$policy" .agents/AGENTS.md
+  fi
+  if [ "$INSTRUCTIONS_ONLY" = 0 ]; then
+    for skill in research-audit engineering-audit cuda-performance; do
+      add "agent-workflow/skills/$skill" ".agents/skills/$skill"
+      if [ "$claude_installed" = 1 ]; then
+        add "agent-workflow/skills/$skill" ".claude/skills/$skill"
+      fi
+    done
+  fi
 fi
 add config/tmux/.tmux.conf .tmux.conf
 add config/editors/zed/settings.json .config/zed/settings.json
@@ -119,7 +169,7 @@ else
   add config/git/linux.gitconfig .config/dotfiles/git-platform
 fi
 # Reuse the normal backup, preflight, and diagnostic paths for agent-only setup.
-if [ "$AGENTS_ONLY" = 1 ]; then
+if [ "$AGENTS_ONLY" = 1 ] || [ "$INSTRUCTIONS_ONLY" = 1 ]; then
   agent_sources=(); agent_targets=()
   for ((i=0; i<${#sources[@]}; i++)); do
     case "${sources[i]}" in
@@ -127,6 +177,10 @@ if [ "$AGENTS_ONLY" = 1 ]; then
         agent_sources+=("${sources[i]}"); agent_targets+=("${targets[i]}") ;;
     esac
   done
+  if [ -z "${agent_sources[0]:-}" ]; then
+    [ "$LIST" = 1 ] || echo 'No supported coding clients detected.'
+    exit 0
+  fi
   sources=("${agent_sources[@]}"); targets=("${agent_targets[@]}")
 fi
 # Validate all sources before making any changes.
@@ -259,13 +313,13 @@ for ((i=0; i<${#sources[@]}; i++)); do
   fi
   run ln -s "$src" "$dest"
 done
-if [ "$AGENTS_ONLY" = 0 ]; then
+if [ "$AGENTS_ONLY" = 0 ] && [ "$INSTRUCTIONS_ONLY" = 0 ]; then
   run chmod 700 "$HOME/.ssh"
 fi
 if [ "$DRY_RUN" = 1 ]; then
   echo 'Preview complete; no files changed.'
 else
-  if [ "$AGENTS_ONLY" = 1 ]; then
+  if [ "$AGENTS_ONLY" = 1 ] || [ "$INSTRUCTIONS_ONLY" = 1 ]; then
     echo 'Done. Start new coding-agent sessions to load the instructions.'
   else
     echo 'Done. Open a new shell.'

@@ -67,12 +67,16 @@ Run `dotfiles render` after editing Waveterm source settings or
 
 ## Coding agents
 
-Install shared instructions and skills with `./install.sh --agents-only`.
+Run `./install.sh --instructions-only` to link your global policy for the
+supported clients installed on this device. Add `--dry-run` to preview or
+`--status` to verify the links. Rerun after installing a client.
+
+Use `./install.sh --agents-only` to include the shared skills.
 For combined setup or maintenance, add `--with-agents` to the installer,
 bootstrap, sync or doctor; repeat the option for each command.
 
-Edit [agent-workflow/AGENTS.md](agent-workflow/AGENTS.md) to change global defaults
-for Codex, Claude Code, OpenCode and pi, then start new sessions.
+Edit [agent-workflow/AGENTS.md](agent-workflow/AGENTS.md) to change global
+defaults, then start new client sessions.
 The [agent guide](docs/agent-evaluations.md) covers harness paths, skills,
 project templates, diagnostics, evaluations and private reports.
 Harness binaries and accounts are managed separately; setup and CI never run models.

@@ -38,9 +38,13 @@ class WorkflowTests(unittest.TestCase):
                     ignored.add(name)
             return ignored
         shutil.copytree(REPOSITORY, self.root, symlinks=True, ignore=ignore_local)
+        clients = self.base / 'clients'
+        clients.mkdir()
+        for name in ('codex', 'claude', 'opencode', 'pi'):
+            (clients / name).symlink_to(shutil.which('false'))
         self.environment = mock.patch.dict(os.environ, {
             'HOME': str(self.home), 'ZDOTDIR': str(self.home),
-            'PATH': '/usr/bin:/bin', 'TERM': 'dumb', 'USER': 'dotfiles-test',
+            'PATH': f'{clients}:/usr/bin:/bin', 'TERM': 'dumb', 'USER': 'dotfiles-test',
             'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null',
             'RUN_QURAN_VERSE_ON_STARTUP': 'false',
         }, clear=True)

@@ -1,6 +1,7 @@
 """Offline agent integration checks; all installed targets use disposable homes."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +12,12 @@ LINKS = {
     '.claude/CLAUDE.md': 'agent-workflow/AGENTS.md',
     '.config/opencode/AGENTS.md': 'agent-workflow/AGENTS.md',
     '.pi/agent/AGENTS.md': 'agent-workflow/AGENTS.md',
+    '.copilot/copilot-instructions.md': 'agent-workflow/AGENTS.md',
+    '.gemini/GEMINI.md': 'agent-workflow/AGENTS.md',
+    '.config/kilo/AGENTS.md': 'agent-workflow/AGENTS.md',
+    '.continue/rules/AGENTS.md': 'agent-workflow/AGENTS.md',
+    '.config/zed/AGENTS.md': 'agent-workflow/AGENTS.md',
+    '.agents/AGENTS.md': 'agent-workflow/AGENTS.md',
     '.agents/skills/research-audit': 'agent-workflow/skills/research-audit',
     '.agents/skills/engineering-audit': 'agent-workflow/skills/engineering-audit',
     '.claude/skills/research-audit': 'agent-workflow/skills/research-audit',
@@ -20,7 +27,8 @@ LINKS = {
 }
 SKILL_TARGETS = [target for target, source in LINKS.items() if '/skills/' in source]
 AGENT_PARENTS = ['.codex', '.agents', '.agents/skills', '.claude', '.claude/skills',
-                 '.config', '.config/opencode', '.pi', '.pi/agent']
+                 '.config', '.config/opencode', '.pi', '.pi/agent', '.copilot',
+                 '.gemini', '.config/kilo', '.continue', '.continue/rules', '.config/zed']
 
 
 def manifest(path):
@@ -43,14 +51,24 @@ class AgentWorkflowTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='dotfiles agents ')
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name).resolve()
+        self.system = self.base / 'system'
+        self.system.mkdir()
+        for name in ('bash', 'uname', 'date', 'dirname', 'basename', 'readlink',
+                     'mkdir', 'mv', 'ln', 'chmod', 'git'):
+            (self.system / name).symlink_to(shutil.which(name))
+        self.clients = self.base / 'clients'
+        self.clients.mkdir()
+        for name in ('codex', 'claude', 'opencode', 'pi', 'copilot', 'gemini', 'kilo', 'cn', 'zed', 'cline'):
+            (self.clients / name).symlink_to(shutil.which('false'))
 
     def home(self, name):
         home = self.base / name
         home.mkdir()
         return home
 
-    def run_command(self, home, *args, check=True):
-        env = dict(HOME=str(home), PATH='/usr/bin:/bin',
+    def run_command(self, home, *args, check=True, clients=True):
+        path = f'{self.clients}:{self.system}' if clients else str(self.system)
+        env = dict(HOME=str(home), PATH=path,
                    GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=str(home / '.gitconfig'))
         result = subprocess.run(args, cwd=ROOT, env=env, text=True, capture_output=True)
         if check:
@@ -60,6 +78,35 @@ class AgentWorkflowTests(unittest.TestCase):
     def install(self, home, platform, *args, check=True):
         return self.run_command(home, 'bash', str(ROOT / 'install.sh'),
                                 '--platform', platform, '--with-agents', *args, check=check)
+
+    def test_instructions_only_detects_clients_without_modifying_other_files(self):
+        home = self.home('selective')
+        stale = home / '.pi/agent/AGENTS.md'
+        stale.parent.mkdir(parents=True)
+        stale.write_text('Instructions from an uninstalled client\n')
+        args = ('bash', str(ROOT / 'install.sh'), '--platform', 'linux', '--instructions-only')
+        before = snapshot(home)
+        self.assertIn('No supported coding clients', self.run_command(home, *args, clients=False).stdout)
+        self.assertEqual(self.run_command(home, *args, '--list', clients=False).stdout, '')
+        self.assertEqual(snapshot(home), before)
+
+        extensions = home / '.vscode/extensions'
+        for name in ('google.geminicodeassist', 'continue.continue'):
+            manifest = extensions / f'{name}-1.0.0/package.json'
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('{}\n')
+        before = snapshot(home)
+        self.run_command(home, *args, '--dry-run', clients=False)
+        self.assertEqual(snapshot(home), before)
+        self.run_command(home, *args, clients=False)
+        self.run_command(home, *args, '--status', clients=False)
+        self.assertEqual({name for name in snapshot(home) if (home / name).is_symlink()},
+                         {'.gemini/GEMINI.md', '.continue/rules/AGENTS.md'})
+        for target in ('.gemini/GEMINI.md', '.continue/rules/AGENTS.md'):
+            self.assertEqual((home / target).resolve(strict=True), ROOT / LINKS[target])
+        self.assertEqual(snapshot(home)[str(stale.relative_to(home))], before[str(stale.relative_to(home))])
+        for path in ('.claude', '.codex', '.agents', '.ssh', '.dotfiles-backup'):
+            self.assertFalse((home / path).exists())
 
     def assert_links(self, home):
         self.assertFalse((home / '.codex').is_symlink())
@@ -299,7 +346,7 @@ class AgentWorkflowTests(unittest.TestCase):
             alias.symlink_to(home, target_is_directory=True)
             for location in (str(home) + '/', str(alias), str(alias) + '/'):
                 with self.subTest(platform=platform, home=location):
-                    env = dict(HOME=location, PATH='/usr/bin:/bin')
+                    env = dict(HOME=location, PATH=f'{self.clients}:{self.system}')
                     result = subprocess.run(['bash', str(ROOT / 'install.sh'), '--platform', platform, '--with-agents'],
                                             env=env, text=True, capture_output=True, timeout=15)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

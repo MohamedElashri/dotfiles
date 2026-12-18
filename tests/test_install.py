@@ -238,6 +238,8 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), f"Size of '{target}': {expected}")
 
     def test_reinstall_after_checkout_moves(self):
+        for name in ('codex', 'claude'):
+            (self.home / 'test-bin' / name).symlink_to(shutil.which('false'))
         scenarios = [('linux', False), ('linux', True), ('mac', False), ('mac', True)]
         for platform, aliased in scenarios:
             with self.subTest(platform=platform, aliased=aliased):
